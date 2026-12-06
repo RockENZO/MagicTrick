@@ -1,0 +1,24 @@
+name: Card interaction and iOS build
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Exercise card peek lifecycle
+        run: bash tests/test-peek.sh
+      - name: Build iOS Simulator app
+        run: >-
+          xcodebuild -project MagicTrick.xcodeproj -scheme MagicTrick
+          -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath "$RUNNER_TEMP/MagicTrick-build"
+          CODE_SIGNING_ALLOWED=NO build

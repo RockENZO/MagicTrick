@@ -74,8 +74,7 @@ final class TrickViewModel: ObservableObject {
         revealGlow = 0
         shuffleWorkItem?.cancel()
         shuffleWorkItem = nil
-        peekTimer?.cancel()
-        peekTimer = nil
+        cancelPeekAction()
         phase = .idle
     }
 
@@ -84,6 +83,7 @@ final class TrickViewModel: ObservableObject {
     func onRotateToLandscape() {
         // Phase change is INSTANT — DeckView handles animation via screen-size interpolation
         // Clear any active peek
+        cancelPeekAction()
         hoveredCardID = nil
         peekedCardID = nil
         peekOffset = .zero
@@ -123,8 +123,7 @@ final class TrickViewModel: ObservableObject {
 
     func onRotateToPortrait() {
         // Clear any active peek
-        peekTimer?.cancel()
-        peekTimer = nil
+        cancelPeekAction()
         if let cardID = peekedCardID, let idx = deck.firstIndex(where: { $0.id == cardID }) {
             deck[idx].isFaceUp = false
         }
@@ -194,8 +193,7 @@ final class TrickViewModel: ObservableObject {
         guard phase == .spread else { return }
 
         // Cancel any existing peek timer
-        peekTimer?.cancel()
-        peekTimer = nil
+        cancelPeekAction()
 
         // Reset previous peeked card if any
         if let prevID = peekedCardID, let prevIdx = deck.firstIndex(where: { $0.id == prevID }) {
@@ -281,9 +279,7 @@ final class TrickViewModel: ObservableObject {
             withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
                 peekOffset = .zero
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-                self?.peekedCardID = nil
-            }
+            schedulePeekClear(after: 0.1)
             return
         }
 
@@ -306,17 +302,10 @@ final class TrickViewModel: ObservableObject {
                         deck[idx].isFaceUp = false
                     }
                 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-                    self?.peekedCardID = nil
-                    self?.hasFlipped = false
-                }
+                schedulePeekClear(after: 0.15)
             } else {
                 // Audience left card out — start 2-second timer then gravitate back
-                let timer = DispatchWorkItem { [weak self] in
-                    self?.endPeek()
-                }
-                peekTimer = timer
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0, execute: timer)
+                schedulePeekAction(after: 2) { $0.endPeek() }
             }
         } else {
             // MAGICIAN REVEALING phase
@@ -330,10 +319,7 @@ final class TrickViewModel: ObservableObject {
                         deck[idx].isFaceUp = false
                     }
                 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-                    self?.peekedCardID = nil
-                    self?.hasFlipped = false
-                }
+                schedulePeekClear(after: 0.15)
             } else if revealedCardID == nil {
                 // Capture current peek position before clearing state
                 revealPosition = peekOffset
@@ -342,6 +328,7 @@ final class TrickViewModel: ObservableObject {
                 hasRevealed = true
 
                 // Clear peek state — card now uses revealPosition offset instead
+                cancelPeekAction()
                 peekedCardID = nil
                 peekOffset = .zero
                 hasFlipped = false
@@ -359,8 +346,7 @@ final class TrickViewModel: ObservableObject {
     private func endPeek() {
         guard let cardID = peekedCardID else { return }
 
-        peekTimer?.cancel()
-        peekTimer = nil
+        cancelPeekAction()
 
         // Flip card back face-down — snappy spring
         if let idx = deck.firstIndex(where: { $0.id == cardID }) {
@@ -377,9 +363,29 @@ final class TrickViewModel: ObservableObject {
         }
 
         // Clear peeked card after flip animation settles
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-            self?.peekedCardID = nil
-            self?.hasFlipped = false
+        schedulePeekClear(after: 0.35)
+    }
+
+    private func cancelPeekAction() {
+        peekTimer?.cancel()
+        peekTimer = nil
+    }
+
+    private func schedulePeekAction(after delay: TimeInterval, _ action: @escaping (TrickViewModel) -> Void) {
+        cancelPeekAction()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.peekTimer = nil
+            action(self)
+        }
+        peekTimer = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    private func schedulePeekClear(after delay: TimeInterval) {
+        schedulePeekAction(after: delay) { trick in
+            trick.peekedCardID = nil
+            trick.hasFlipped = false
         }
     }
 
@@ -452,6 +458,7 @@ final class TrickViewModel: ObservableObject {
     /// Called after the return animation completes — clean up and go to idle
     func finishReturn() {
         guard phase == .returning || phase == .spread || phase == .idle else { return }
+        cancelPeekAction()
         // Reset any face-up deck cards (from the peek flow)
         for i in deck.indices where deck[i].isFaceUp {
             deck[i].isFaceUp = false
