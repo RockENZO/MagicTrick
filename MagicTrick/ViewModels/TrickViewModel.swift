@@ -211,11 +211,6 @@ final class TrickViewModel: ObservableObject {
         lastDragTime = Date()
         lastDragOffset = .zero
         HapticManager.shared.cardFlip()
-
-        // Remember this card for the trick (only when spectator is picking)
-        if !hasPickedCard {
-            chosenCard = deck.first(where: { $0.id == id })
-        }
     }
 
     /// Finger moved — compute offset relative to where peek began
@@ -246,12 +241,17 @@ final class TrickViewModel: ObservableObject {
         if peekOffset.height < -35 && !hasFlipped {
             hasFlipped = true
             if let id = peekedCardID, let idx = deck.firstIndex(where: { $0.id == id }) {
+                // The spectator's card is the last one they saw. A card that is only
+                // brushed or lifted without turning over does not replace it.
+                if !hasPickedCard {
+                    chosenCard = deck[idx]
+                }
                 // ★ MAGIC: transform dragged card into audience's card
                 // Replace card data in-place (same IDs) so ForEach identity is preserved
                 // and the gesture keeps tracking this card
                 if magicTriggered,
                    let chosen = chosenCard,
-                   let chosenIdx = deck.firstIndex(where: { $0.id == chosen.id }),
+                   let chosenIdx = faceIndex(of: chosen, in: deck),
                    chosenIdx != idx {
                     let draggedRank = deck[idx].rank
                     let draggedSuit = deck[idx].suit
@@ -562,7 +562,7 @@ final class TrickViewModel: ObservableObject {
     private func settleShuffle() {
         var settled = deck
         if let chosen = chosenCard,
-           let idx = settled.firstIndex(where: { $0.id == chosen.id }) {
+           let idx = faceIndex(of: chosen, in: settled) {
             let removed = settled.remove(at: idx)
             let target = min(3, settled.count)
             settled.insert(removed, at: target)
@@ -573,6 +573,12 @@ final class TrickViewModel: ObservableObject {
             shuffleLateral = Array(repeating: 0, count: settled.count)
             deck = settled
         }
+    }
+
+    /// Where a card's face is now. The magic swap moves rank and suit between
+    /// cards but keeps their IDs, so an ID no longer identifies a face after it.
+    private func faceIndex(of card: Card, in cards: [Card]) -> Int? {
+        cards.firstIndex { $0.rank == card.rank && $0.suit == card.suit }
     }
 
     // MARK: - Secret Trigger
