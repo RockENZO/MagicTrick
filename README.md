@@ -25,7 +25,7 @@ Without the double-tap, the reveal works as expected — whatever card is dragge
 
 ## Build and verify
 
-Open `MagicTrick.xcodeproj` in Xcode, select the MagicTrick target and your signing team, then build/run on an iOS 16+ device. A physical device is needed to assess motion-triggered shake and haptic behavior. The demo GIF illustrates the interaction. On macOS, run `bash tests/test-peek.sh` to verify that a previous card's return cannot interrupt a new peek. This uses the real view model and substitutes hardware haptics. CI also builds the app for the iOS Simulator without signing.
+Open `MagicTrick.xcodeproj` in Xcode, select the MagicTrick target and your signing team, then build/run on an iOS 16+ device. A physical device is needed to assess motion-triggered shake and haptic behavior. The demo GIF illustrates the interaction. On macOS, run `bash tests/test-peek.sh` to verify that a previous card's return cannot interrupt a new peek, that only a card the spectator saw becomes their pick, and that the deck stays complete when the magician pulls a card back and tries again. This uses the real view model and substitutes hardware haptics. CI also builds the app for the iOS Simulator without signing.
 
 ## Tech Stack
 
